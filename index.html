@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Golf Tempo</title>
+<meta name="theme-color" content="#101214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icoon-192.png">
+<link rel="apple-touch-icon" href="icoon-192.png">
+<style>
+  :root {
+    --bg: #101214; --kaart: #1b1e22; --ink: #f2f2f2; --ink-2: #a3a8ae; --lijn: #2a2e33;
+    --accent: #2f8fea; --goed: #19b33a; --fout: #e5484d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .sub { color: var(--ink-2); font-size: 14px; margin: 0 0 18px; }
+  .kaart { background: var(--kaart); border: 1px solid var(--lijn); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  button {
+    width: 100%; min-height: 52px; border: 0; border-radius: 12px; font: inherit; font-weight: 600;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  button:disabled { opacity: .5; }
+  button.stil { background: transparent; color: var(--ink-2); border: 1px solid var(--lijn); margin-top: 10px; }
+  .status { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .stip { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-2); flex: none; }
+  .stip.aan { background: var(--goed); }
+  .stip.fout { background: var(--fout); }
+  .uitleg { color: var(--ink-2); font-size: 14px; margin: 8px 0 0; }
+  .bericht { font-size: 20px; min-height: 1.5em; }
+  .label { color: var(--ink-2); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 0 0 6px; }
+  #log { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; margin: 0; max-height: 9em; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Golf Tempo</h1>
+  <p class="sub">Je swings van het bordje, via Bluetooth.</p>
+
+  <section class="kaart">
+    <div class="status"><span class="stip" id="stip"></span><span id="status">Niet verbonden</span></div>
+    <p class="uitleg" id="uitleg">Zet Bluetooth op je telefoon aan en druk op de knop. Kies daarna “Golf Tempo” in de lijst.</p>
+    <div style="margin-top:14px">
+      <button id="verbind">Verbind met Golf Tempo</button>
+      <button id="verbreek" class="stil" hidden>Verbinding verbreken</button>
+    </div>
+  </section>
+
+  <section class="kaart">
+    <p class="label">Bericht van het bordje</p>
+    <div class="bericht" id="bericht">–</div>
+  </section>
+
+  <section class="kaart">
+    <p class="label">Wat er gebeurt</p>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script>
+const DIENST = '6a0e1000-5c1f-4c3b-9d2e-0f7a6b3c8e01';
+const SWING  = '6a0e1001-5c1f-4c3b-9d2e-0f7a6b3c8e01';
+
+const $ = id => document.getElementById(id);
+const tekst = new TextDecoder();
+let apparaat = null;
+
+function log(t) {
+  const tijd = new Date().toLocaleTimeString('nl-NL');
+  $('log').textContent = `${tijd}  ${t}\n` + $('log').textContent;
+}
+function zetStatus(t, soort) {
+  $('status').textContent = t;
+  $('stip').className = 'stip' + (soort ? ' ' + soort : '');
+}
+
+if (!('bluetooth' in navigator)) {
+  zetStatus('Bluetooth werkt niet in deze browser', 'fout');
+  $('uitleg').textContent = 'Open deze pagina in Chrome op je Android-telefoon. Andere browsers (zoals Firefox of Samsung Internet) ondersteunen dit niet.';
+  $('verbind').disabled = true;
+}
+
+async function verbind() {
+  try {
+    $('verbind').disabled = true;
+    zetStatus('Zoeken…');
+    apparaat = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'Golf Tempo' }],
+      optionalServices: [DIENST],
+    });
+    apparaat.addEventListener('gattserverdisconnected', () => {
+      zetStatus('Niet verbonden');
+      log('Verbinding verbroken');
+      $('verbind').disabled = false; $('verbind').hidden = false; $('verbreek').hidden = true;
+    });
+    zetStatus('Verbinden…');
+    const server = await apparaat.gatt.connect();
+    const dienst = await server.getPrimaryService(DIENST);
+    const kanaal = await dienst.getCharacteristic(SWING);
+    kanaal.addEventListener('characteristicvaluechanged', e => {
+      const t = tekst.decode(e.target.value);
+      $('bericht').textContent = t;
+      log('Ontvangen: ' + t);
+    });
+    await kanaal.startNotifications();
+    const eerst = tekst.decode(await kanaal.readValue());
+    $('bericht').textContent = eerst;
+    log('Gelezen: ' + eerst);
+    zetStatus('Verbonden met Golf Tempo', 'aan');
+    $('verbind').hidden = true; $('verbreek').hidden = false;
+  } catch (e) {
+    $('verbind').disabled = false;
+    if (e.name === 'NotFoundError') { zetStatus('Niet verbonden'); log('Geen apparaat gekozen'); return; }
+    zetStatus('Verbinden lukte niet', 'fout');
+    log('Fout: ' + e.message);
+  }
+}
+
+$('verbind').addEventListener('click', verbind);
+$('verbreek').addEventListener('click', () => apparaat && apparaat.gatt.connected && apparaat.gatt.disconnect());
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
