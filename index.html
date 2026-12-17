@@ -698,7 +698,17 @@ if (location.hash === '#voorbeeld') {
   [[2.70, 1.700], [2.42, 1.629], [3.01, 1.814], [2.85, 1.750], [3.40, 1.900], [2.95, 1.720], [3.10, 1.800], [2.88, 1.730]]
     .forEach(([t, b], i) => verwerkRegel(`SWING;${31 + i};${nu - 900 + i * 100};1;${b};${(b / t).toFixed(3)};${t};`));
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // Komt er een nieuwe versie van de pagina binnen, dan één keer herladen (niet midden in een verbinding)
+  const hadVersie = !!navigator.serviceWorker.controller;
+  let herladen = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadVersie || herladen || verbonden()) return;
+    herladen = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
 </script>
 </body>
 </html>
