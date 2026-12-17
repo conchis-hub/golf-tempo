@@ -1,5 +1,5 @@
-// Bewaart de pagina op de telefoon, zodat hij ook op de golfbaan zonder internet opent.
-const VERSIE = 'golf-tempo-1';
+﻿// Bewaart de pagina op de telefoon, zodat hij ook op de golfbaan zonder internet opent.
+const VERSIE = 'golf-tempo-2';
 const BESTANDEN = ['./', 'index.html', 'manifest.webmanifest', 'icoon-192.png', 'icoon-512.png'];
 
 self.addEventListener('install', e => {

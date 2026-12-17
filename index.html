@@ -11,66 +11,163 @@
 <style>
   :root {
     --bg: #101214; --kaart: #1b1e22; --ink: #f2f2f2; --ink-2: #a3a8ae; --lijn: #2a2e33;
-    --accent: #2f8fea; --goed: #19b33a; --fout: #e5484d;
+    --accent: #2f8fea; --goed: #19b33a; --bijna: #fbb315; --fout: #e5484d;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    padding: max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom));
   }
   main { max-width: 520px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 4px 0 2px; }
-  .sub { color: var(--ink-2); font-size: 14px; margin: 0 0 18px; }
-  .kaart { background: var(--kaart); border: 1px solid var(--lijn); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; }
+  .kaart { background: var(--kaart); border: 1px solid var(--lijn); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
   button {
     width: 100%; min-height: 52px; border: 0; border-radius: 12px; font: inherit; font-weight: 600;
     background: var(--accent); color: #fff; cursor: pointer;
   }
   button:disabled { opacity: .5; }
-  button.stil { background: transparent; color: var(--ink-2); border: 1px solid var(--lijn); margin-top: 10px; }
-  .status { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-  .stip { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-2); flex: none; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+  .stip { width: 10px; height: 10px; border-radius: 50%; background: var(--ink-2); flex: none; }
   .stip.aan { background: var(--goed); }
+  .stip.bezig { background: var(--bijna); }
   .stip.fout { background: var(--fout); }
-  .uitleg { color: var(--ink-2); font-size: 14px; margin: 8px 0 0; }
-  .bericht { font-size: 20px; min-height: 1.5em; }
+  .uitleg { color: var(--ink-2); font-size: 14px; margin: 0 0 12px; }
   .label { color: var(--ink-2); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 0 0 6px; }
-  #log { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; margin: 0; max-height: 9em; overflow: auto; }
+
+  /* laatste swing, groot */
+  .groot { text-align: center; padding: 22px 16px 18px; }
+  .verhouding { font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .oordeel { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-weight: 600; }
+  .oordeel .stip { width: 12px; height: 12px; }
+  .tijden { display: flex; justify-content: center; gap: 28px; margin-top: 16px; }
+  .tijden div { text-align: center; }
+  .tijden b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .tijden span { color: var(--ink-2); font-size: 13px; }
+  .wanneer { color: var(--ink-2); font-size: 13px; margin-top: 12px; }
+  .leeg { color: var(--ink-2); text-align: center; padding: 18px 0; }
+
+  /* lijst van vandaag */
+  .kop { display: flex; justify-content: space-between; align-items: baseline; }
+  .gem { color: var(--ink-2); font-size: 14px; }
+  .gem b { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { color: var(--ink-2); font-weight: 500; font-size: 13px; text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--lijn); }
+  td { text-align: right; padding: 9px 4px; border-bottom: 1px solid var(--lijn); }
+  th:first-child, td:first-child { text-align: left; }
+  td.t { font-weight: 700; }
+  td .stip { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 1px; }
+  tr.nieuw td { animation: oplicht 1.6s ease-out; }
+  @keyframes oplicht { from { background: rgba(47, 143, 234, .25); } to { background: transparent; } }
+  details { color: var(--ink-2); font-size: 13px; }
+  summary { cursor: pointer; padding: 4px 0; }
+  #log { white-space: pre-wrap; margin: 8px 0 0; max-height: 9em; overflow: auto; font-size: 12px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Golf Tempo</h1>
-  <p class="sub">Je swings van het bordje, via Bluetooth.</p>
-
-  <section class="kaart">
+  <header>
+    <h1>Golf Tempo</h1>
     <div class="status"><span class="stip" id="stip"></span><span id="status">Niet verbonden</span></div>
-    <p class="uitleg" id="uitleg">Zet Bluetooth op je telefoon aan en druk op de knop. Kies daarna “Golf Tempo” in de lijst.</p>
-    <div style="margin-top:14px">
-      <button id="verbind">Verbind met Golf Tempo</button>
-      <button id="verbreek" class="stil" hidden>Verbinding verbreken</button>
+  </header>
+
+  <section class="kaart" id="verbindKaart">
+    <p class="uitleg" id="uitleg">Zet Bluetooth op je telefoon aan, druk op de knop en kies “Golf Tempo”.</p>
+    <button id="verbind">Verbind met Golf Tempo</button>
+  </section>
+
+  <section class="kaart groot" id="laatste" aria-live="polite">
+    <p class="label">Laatste swing</p>
+    <div class="leeg" id="laatsteLeeg">Nog geen swing ontvangen. Maak een swing met het bordje op het Swing Tempo-scherm.</div>
+    <div id="laatsteInhoud" hidden>
+      <div class="verhouding" id="lVerh">–</div>
+      <div class="oordeel"><span class="stip" id="lStip"></span><span id="lOordeel"></span></div>
+      <div class="tijden">
+        <div><b id="lBack">–</b><span>backswing</span></div>
+        <div><b id="lDown">–</b><span>downswing</span></div>
+      </div>
+      <div class="wanneer" id="lWanneer"></div>
     </div>
   </section>
 
   <section class="kaart">
-    <p class="label">Bericht van het bordje</p>
-    <div class="bericht" id="bericht">–</div>
+    <div class="kop"><p class="label">Vandaag</p><div class="gem" id="gem"></div></div>
+    <div id="lijstLeeg" class="leeg">Nog geen swings vandaag.</div>
+    <table id="lijst" hidden>
+      <thead><tr><th>Tijd</th><th>Back</th><th>Down</th><th>Tempo</th></tr></thead>
+      <tbody></tbody>
+    </table>
   </section>
 
   <section class="kaart">
-    <p class="label">Wat er gebeurt</p>
-    <pre id="log"></pre>
+    <details>
+      <summary>Wat er gebeurt (voor problemen)</summary>
+      <pre id="log"></pre>
+    </details>
   </section>
 </main>
 
 <script>
 const DIENST = '6a0e1000-5c1f-4c3b-9d2e-0f7a6b3c8e01';
 const SWING  = '6a0e1001-5c1f-4c3b-9d2e-0f7a6b3c8e01';
+const OPSLAG = 'golfTempoSwings';
 
 const $ = id => document.getElementById(id);
-const tekst = new TextDecoder();
-let apparaat = null;
+const decoder = new TextDecoder();
+const nl1 = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nl2 = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tijdFmt = new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' });
+
+let apparaat = null, buffer = '', handmatigVerbroken = false;
+
+// ---------- opslag op de telefoon ----------
+function laadSwings() { try { return JSON.parse(localStorage.getItem(OPSLAG)) || []; } catch { return []; } }
+function bewaarSwings(l) { localStorage.setItem(OPSLAG, JSON.stringify(l)); }
+let swings = laadSwings();
+
+// ---------- weergave ----------
+function oordeel(t) {
+  if (t >= 2.7 && t <= 3.3) return { tekst: 'goed', soort: 'aan' };
+  if (Math.abs(t - 3) < 0.6) return { tekst: t < 3 ? 'bijna (iets te snel)' : 'bijna (iets te traag)', soort: 'bezig' };
+  return { tekst: t < 3 ? 'backswing te snel' : 'backswing te traag', soort: 'fout' };
+}
+const kleur = { aan: 'var(--goed)', bezig: 'var(--bijna)', fout: 'var(--fout)' };
+const isVandaag = s => new Date(s.tijdMs).toDateString() === new Date().toDateString();
+
+function toonLaatste() {
+  const s = swings[swings.length - 1];
+  if (!s) return;
+  $('laatsteLeeg').hidden = true; $('laatsteInhoud').hidden = false;
+  if (!s.geldig) {
+    $('lVerh').textContent = '–';
+    $('lStip').style.background = 'var(--ink-2)';
+    $('lOordeel').textContent = 'niet herkend: ' + (s.reden || 'onbekend');
+    $('lBack').textContent = '–'; $('lDown').textContent = '–';
+  } else {
+    const o = oordeel(s.tempo);
+    $('lVerh').textContent = nl1.format(s.tempo) + ':1';
+    $('lStip').style.background = kleur[o.soort];
+    $('lOordeel').textContent = o.tekst;
+    $('lBack').textContent = nl2.format(s.back) + ' s';
+    $('lDown').textContent = nl2.format(s.down) + ' s';
+  }
+  $('lWanneer').textContent = 'swing ' + s.nr + ' · ' + tijdFmt.format(new Date(s.tijdMs));
+}
+
+function toonLijst(nieuwNr) {
+  const vandaag = swings.filter(s => s.geldig && isVandaag(s));
+  $('lijstLeeg').hidden = vandaag.length > 0;
+  $('lijst').hidden = vandaag.length === 0;
+  const gem = vandaag.length ? vandaag.reduce((a, s) => a + s.tempo, 0) / vandaag.length : null;
+  $('gem').innerHTML = gem ? `gemiddeld <b>${nl1.format(gem)}:1</b> · ${vandaag.length} swings` : '';
+  $('lijst').tBodies[0].innerHTML = vandaag.slice().reverse().map(s => {
+    const o = oordeel(s.tempo);
+    return `<tr class="${s.nr === nieuwNr ? 'nieuw' : ''}"><td>${tijdFmt.format(new Date(s.tijdMs))}</td>` +
+      `<td>${nl2.format(s.back)}</td><td>${nl2.format(s.down)}</td>` +
+      `<td class="t"><span class="stip" style="background:${kleur[o.soort]}" title="${o.tekst}"></span>${nl1.format(s.tempo)}</td></tr>`;
+  }).join('');
+}
 
 function log(t) {
   const tijd = new Date().toLocaleTimeString('nl-NL');
@@ -81,51 +178,95 @@ function zetStatus(t, soort) {
   $('stip').className = 'stip' + (soort ? ' ' + soort : '');
 }
 
+// ---------- berichten van het bordje ----------
+// Het bordje stuurt regels tekst (in stukjes); een regel eindigt met '\n'.
+function ontvangStuk(e) {
+  buffer += decoder.decode(e.target.value);
+  let i;
+  while ((i = buffer.indexOf('\n')) >= 0) {
+    const regel = buffer.slice(0, i).trim();
+    buffer = buffer.slice(i + 1);
+    if (regel) verwerkRegel(regel);
+  }
+}
+
+function verwerkRegel(regel) {
+  log('Ontvangen: ' + regel);
+  const v = regel.split(';');
+  if (v[0] === 'SWING') {
+    const [, nr, tijd, geldig, back, down, tempo, reden] = v;
+    const s = {
+      nr: +nr, tijdMs: +tijd ? +tijd * 1000 : Date.now(), geldig: geldig === '1',
+      back: +back, down: +down, tempo: +tempo, reden: reden || '',
+    };
+    if (!swings.some(x => x.nr === s.nr && Math.abs(x.tijdMs - s.tijdMs) < 120000)) {
+      swings.push(s);
+      if (swings.length > 2000) swings = swings.slice(-2000);
+      bewaarSwings(swings);
+    }
+    toonLaatste();
+    toonLijst(s.nr);
+    if (navigator.vibrate) navigator.vibrate(60);
+  }
+}
+
+// ---------- Bluetooth ----------
 if (!('bluetooth' in navigator)) {
-  zetStatus('Bluetooth werkt niet in deze browser', 'fout');
+  zetStatus('Geen Bluetooth', 'fout');
   $('uitleg').textContent = 'Open deze pagina in Chrome op je Android-telefoon. Andere browsers (zoals Firefox of Samsung Internet) ondersteunen dit niet.';
   $('verbind').disabled = true;
 }
 
-async function verbind() {
+async function koppel() {
+  zetStatus('Verbinden…', 'bezig');
+  const server = await apparaat.gatt.connect();
+  const dienst = await server.getPrimaryService(DIENST);
+  const kanaal = await dienst.getCharacteristic(SWING);
+  buffer = '';
+  kanaal.addEventListener('characteristicvaluechanged', ontvangStuk);
+  await kanaal.startNotifications();
+  zetStatus('Verbonden', 'aan');
+  $('verbindKaart').hidden = true;
+  log('Verbonden met Golf Tempo');
+}
+
+// Verbinding kwijt (bv. te ver weg gelopen): rustig opnieuw proberen zolang de pagina open is.
+async function opnieuw() {
+  if (handmatigVerbroken || !apparaat) return;
+  zetStatus('Opnieuw verbinden…', 'bezig');
+  for (let poging = 1; poging <= 20 && !apparaat.gatt.connected; poging++) {
+    try { await koppel(); return; } catch (e) { log('Opnieuw verbinden mislukt (' + poging + ')'); }
+    await new Promise(r => setTimeout(r, Math.min(15000, 2000 * poging)));
+  }
+  zetStatus('Niet verbonden', 'fout');
+  $('verbindKaart').hidden = false; $('verbind').disabled = false;
+}
+
+$('verbind').addEventListener('click', async () => {
   try {
     $('verbind').disabled = true;
-    zetStatus('Zoeken…');
-    apparaat = await navigator.bluetooth.requestDevice({
-      filters: [{ name: 'Golf Tempo' }],
-      optionalServices: [DIENST],
-    });
-    apparaat.addEventListener('gattserverdisconnected', () => {
-      zetStatus('Niet verbonden');
-      log('Verbinding verbroken');
-      $('verbind').disabled = false; $('verbind').hidden = false; $('verbreek').hidden = true;
-    });
-    zetStatus('Verbinden…');
-    const server = await apparaat.gatt.connect();
-    const dienst = await server.getPrimaryService(DIENST);
-    const kanaal = await dienst.getCharacteristic(SWING);
-    kanaal.addEventListener('characteristicvaluechanged', e => {
-      const t = tekst.decode(e.target.value);
-      $('bericht').textContent = t;
-      log('Ontvangen: ' + t);
-    });
-    await kanaal.startNotifications();
-    const eerst = tekst.decode(await kanaal.readValue());
-    $('bericht').textContent = eerst;
-    log('Gelezen: ' + eerst);
-    zetStatus('Verbonden met Golf Tempo', 'aan');
-    $('verbind').hidden = true; $('verbreek').hidden = false;
+    handmatigVerbroken = false;
+    apparaat = await navigator.bluetooth.requestDevice({ filters: [{ name: 'Golf Tempo' }], optionalServices: [DIENST] });
+    apparaat.addEventListener('gattserverdisconnected', () => { log('Verbinding kwijt'); opnieuw(); });
+    await koppel();
   } catch (e) {
     $('verbind').disabled = false;
     if (e.name === 'NotFoundError') { zetStatus('Niet verbonden'); log('Geen apparaat gekozen'); return; }
     zetStatus('Verbinden lukte niet', 'fout');
     log('Fout: ' + e.message);
   }
+});
+
+toonLaatste();
+toonLijst();
+// Alleen om de pagina te bekijken zonder bordje: adres eindigen met #voorbeeld (slaat niets op)
+if (location.hash === '#voorbeeld') {
+  bewaarSwings = () => {};
+  swings = [];
+  const nu = Math.floor(Date.now() / 1000);
+  ['SWING;31;' + (nu - 300) + ';1;1.700;0.629;2.70;', 'SWING;32;' + (nu - 200) + ';1;1.629;0.672;2.42;',
+   'SWING;33;' + (nu - 100) + ';1;1.814;0.603;3.01;'].forEach(r => verwerkRegel(r));
 }
-
-$('verbind').addEventListener('click', verbind);
-$('verbreek').addEventListener('click', () => apparaat && apparaat.gatt.connected && apparaat.gatt.disconnect());
-
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
