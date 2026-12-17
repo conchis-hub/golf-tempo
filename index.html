@@ -78,6 +78,23 @@
   #ophalen progress { width: 100%; height: 14px; accent-color: var(--accent); margin: 12px 0 6px; }
   #ophalen .uitleg { margin: 0; }
   [hidden] { display: none !important; }
+
+  /* tempo-grafiek */
+  .keuze { display: inline-flex; border: 1px solid var(--lijn); border-radius: 9px; overflow: hidden; }
+  .keuze button { width: auto; min-height: 32px; padding: 0 12px; border-radius: 0; background: transparent; color: var(--ink-2);
+                  font-size: 13px; font-weight: 500; }
+  .keuze button[aria-pressed="true"] { background: var(--lijn); color: var(--ink); }
+  #grafiek { position: relative; margin-top: 10px; touch-action: pan-y; }
+  #grafiek svg { display: block; width: 100%; overflow: visible; }
+  #grafiek text { font-size: 11px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  #grafiek .laatste { fill: var(--ink); font-weight: 600; font-size: 12px; }
+  .uitleg-band { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 12px; margin-top: 6px; }
+  .uitleg-band i { width: 14px; height: 10px; border-radius: 2px; background: rgba(25, 179, 58, .22); }
+  #tip { position: absolute; pointer-events: none; background: #2a2e33; border: 1px solid #3a3f45; border-radius: 8px;
+         padding: 5px 9px; font-size: 12.5px; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; }
+  #tip b { font-size: 14px; }
+  .rij2 { display: flex; gap: 10px; }
+  .rij2 button { margin-top: 0; }
   details { color: var(--ink-2); font-size: 13px; }
   summary { cursor: pointer; padding: 4px 0; }
   #log { white-space: pre-wrap; margin: 8px 0 0; max-height: 9em; overflow: auto; font-size: 12px; }
@@ -118,6 +135,27 @@
       <tbody></tbody>
     </table>
     <p class="tip" id="lijstTip" hidden>Tik op een swing om hem in 3D te bekijken.</p>
+  </section>
+
+  <section class="kaart">
+    <div class="kop">
+      <p class="label">Tempo-verloop</p>
+      <div class="keuze" role="group" aria-label="Welke swings">
+        <button id="bereikVandaag" aria-pressed="true">Vandaag</button>
+        <button id="bereikLaatste" aria-pressed="false">Laatste 50</button>
+      </div>
+    </div>
+    <div id="grafiek"></div>
+    <div class="uitleg-band" id="grafiekUitleg" hidden><i></i>doel: 2,7 – 3,3 (ideaal 3,0:1) · tik op een punt voor details</div>
+  </section>
+
+  <section class="kaart">
+    <p class="label">Bewaren of delen</p>
+    <p class="uitleg" id="csvUitleg">Al je swings als CSV-bestand (te openen in Excel of Google Spreadsheets).</p>
+    <div class="rij2">
+      <button class="tweede" id="csvDeel">Delen…</button>
+      <button class="tweede" id="csvBewaar">Opslaan</button>
+    </div>
   </section>
 
   <section class="kaart">
@@ -212,7 +250,130 @@ function toonLijst(nieuwNr) {
       `<td class="d"><span class="klein3d">3D</span></td></tr>`;
   }).join('');
   $('lijstTip').hidden = vandaag.length === 0;
+  tekenGrafiek();
+  $('csvUitleg').textContent = swings.length
+    ? `Al je ${swings.length} swings als CSV-bestand (te openen in Excel of Google Spreadsheets).`
+    : 'Nog geen swings om te bewaren.';
 }
+
+// ---------- tempo-grafiek ----------
+let bereik = 'vandaag', reeks = [];
+const svgNs = 'http://www.w3.org/2000/svg';
+function tekenGrafiek() {
+  const vak = $('grafiek');
+  const geldig = swings.filter(s => s.geldig && s.tempo > 0);
+  reeks = bereik === 'vandaag' ? geldig.filter(isVandaag) : geldig.slice(-50);
+  if (reeks.length < 2) {
+    vak.innerHTML = `<div class="leeg">${bereik === 'vandaag' ? 'Na twee swings vandaag verschijnt hier je tempo-verloop.' : 'Nog te weinig swings voor een grafiek.'}</div>`;
+    $('grafiekUitleg').hidden = true;
+    return;
+  }
+  $('grafiekUitleg').hidden = false;
+  const B = vak.clientWidth || 340, H = 190, L = 30, R = 30, T = 10, O = 24;
+  const tempos = reeks.map(s => s.tempo);
+  const ymin = Math.min(2, Math.floor(Math.min(...tempos) * 2) / 2);
+  const ymax = Math.max(4, Math.ceil(Math.max(...tempos) * 2) / 2);
+  const x = i => L + i * (B - L - R) / (reeks.length - 1);
+  const y = v => T + (ymax - v) / (ymax - ymin) * (H - T - O);
+  let h = `<svg viewBox="0 0 ${B} ${H}" height="${H}" role="img" aria-label="Tempo per swing">`;
+  // doelband en rasterlijnen (rustig op de achtergrond)
+  h += `<rect x="${L}" y="${y(3.3)}" width="${B - L - R}" height="${y(2.7) - y(3.3)}" fill="rgba(25,179,58,.16)"/>`;
+  for (let v = ymin; v <= ymax + 1e-9; v += 0.5) {
+    h += `<line x1="${L}" x2="${B - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2a2e33" stroke-width="1"/>`;
+    h += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nl1.format(v)}</text>`;
+  }
+  h += `<line x1="${L}" x2="${B - R}" y1="${y(3)}" y2="${y(3)}" stroke="#19b33a" stroke-width="1" stroke-dasharray="4 4"/>`;
+  // tijd onder de grafiek: eerste en laatste swing
+  const wanneer = s => bereik === 'vandaag' ? tijdFmt.format(new Date(s.tijdMs))
+    : new Date(s.tijdMs).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+  h += `<text x="${L}" y="${H - 6}">${wanneer(reeks[0])}</text>`;
+  h += `<text x="${B - R}" y="${H - 6}" text-anchor="end">${wanneer(reeks[reeks.length - 1])}</text>`;
+  // de lijn met punten
+  h += `<polyline points="${reeks.map((s, i) => x(i) + ',' + y(s.tempo)).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`;
+  const r = reeks.length > 30 ? 3 : 4;
+  reeks.forEach((s, i) => { h += `<circle cx="${x(i)}" cy="${y(s.tempo)}" r="${r}" fill="var(--accent)" stroke="var(--kaart)" stroke-width="2"/>`; });
+  const n = reeks.length - 1;
+  h += `<text class="laatste" x="${x(n) + 7}" y="${y(reeks[n].tempo) + 4}">${nl1.format(reeks[n].tempo)}</text>`;
+  h += `<circle id="markeer" r="6" fill="none" stroke="var(--ink)" stroke-width="2" visibility="hidden"/>`;
+  h += '</svg><div id="tip" hidden></div>';
+  vak.innerHTML = h;
+  vak._x = x; vak._y = y;
+}
+
+// tik of beweeg over de grafiek: dichtstbijzijnde swing tonen
+function toonTip(e) {
+  const vak = $('grafiek');
+  if (!reeks.length || !vak._x) return;
+  const rect = vak.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  let beste = 0;
+  reeks.forEach((s, i) => { if (Math.abs(vak._x(i) - px) < Math.abs(vak._x(beste) - px)) beste = i; });
+  const s = reeks[beste], cx = vak._x(beste), cy = vak._y(s.tempo);
+  const m = $('markeer'), tip = $('tip');
+  if (!m || !tip) return;
+  m.setAttribute('cx', cx); m.setAttribute('cy', cy); m.setAttribute('visibility', 'visible');
+  const o = oordeel(s.tempo);
+  tip.innerHTML = `<b>${nl1.format(s.tempo)}:1</b> · ${o.tekst}<br>swing ${s.nr} · ${tijdFmt.format(new Date(s.tijdMs))}` +
+    `<br>back ${nl2.format(s.back)} s · down ${nl2.format(s.down)} s`;
+  tip.style.left = Math.min(rect.width - 90, Math.max(90, cx)) + 'px';
+  tip.style.top = cy + 'px';
+  tip.hidden = false;
+}
+function verbergTip() {
+  $('tip') && ($('tip').hidden = true);
+  $('markeer') && $('markeer').setAttribute('visibility', 'hidden');
+}
+$('grafiek').addEventListener('pointermove', toonTip);
+$('grafiek').addEventListener('pointerdown', toonTip);
+$('grafiek').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') verbergTip(); });
+document.addEventListener('pointerdown', e => { if (!$('grafiek').contains(e.target)) verbergTip(); });
+new ResizeObserver(() => tekenGrafiek()).observe($('grafiek'));
+function kiesBereik(b) {
+  bereik = b;
+  $('bereikVandaag').setAttribute('aria-pressed', b === 'vandaag');
+  $('bereikLaatste').setAttribute('aria-pressed', b !== 'vandaag');
+  tekenGrafiek();
+}
+$('bereikVandaag').addEventListener('click', () => kiesBereik('vandaag'));
+$('bereikLaatste').addEventListener('click', () => kiesBereik('laatste'));
+
+// ---------- CSV bewaren of delen (alleen swingdata) ----------
+function maakCsv() {
+  const getal = (v, d) => v.toFixed(d).replace('.', ',');   // komma's, zoals Excel in het Nederlands verwacht
+  const veilig = c => /[;"\r\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : String(c);
+  const rijen = [['swing', 'datum', 'tijd', 'herkend', 'backswing (s)', 'downswing (s)', 'tempo (x:1)', 'reden']];
+  for (const s of swings) {
+    const d = new Date(s.tijdMs);
+    rijen.push([s.nr, d.toLocaleDateString('nl-NL'), tijdFmt.format(d), s.geldig ? 'ja' : 'nee',
+      s.geldig ? getal(s.back, 3) : '', s.geldig ? getal(s.down, 3) : '', s.geldig ? getal(s.tempo, 2) : '', s.reden || '']);
+  }
+  return '﻿' + rijen.map(r => r.map(veilig).join(';')).join('\r\n') + '\r\n';
+}
+function csvBestand() {
+  const d = new Date();
+  const naam = `golf-tempo-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
+  return new File([maakCsv()], naam, { type: 'text/csv' });
+}
+function slaOp(bestand) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(bestand);
+  a.download = bestand.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  log('CSV opgeslagen: ' + bestand.name);
+}
+$('csvBewaar').addEventListener('click', () => { if (swings.length) slaOp(csvBestand()); });
+$('csvDeel').addEventListener('click', async () => {
+  if (!swings.length) return;
+  const bestand = csvBestand();
+  if (navigator.canShare && navigator.canShare({ files: [bestand] })) {
+    try { await navigator.share({ files: [bestand], title: 'Golf Tempo swings' }); log('CSV gedeeld'); }
+    catch (e) { if (e.name !== 'AbortError') { log('Delen lukte niet, ik sla het bestand op'); slaOp(bestand); } }
+  } else {
+    log('Delen kan hier niet, ik sla het bestand op');
+    slaOp(bestand);
+  }
+});
 $('lijst').tBodies[0].addEventListener('click', e => {
   const rij = e.target.closest('tr[data-nr]');
   if (rij) bekijk3d(+rij.dataset.nr);
@@ -534,8 +695,8 @@ if (location.hash === '#voorbeeld') {
   bewaarSwings = () => {};
   swings = [];
   const nu = Math.floor(Date.now() / 1000);
-  ['SWING;31;' + (nu - 300) + ';1;1.700;0.629;2.70;', 'SWING;32;' + (nu - 200) + ';1;1.629;0.672;2.42;',
-   'SWING;33;' + (nu - 100) + ';1;1.814;0.603;3.01;'].forEach(r => verwerkRegel(r));
+  [[2.70, 1.700], [2.42, 1.629], [3.01, 1.814], [2.85, 1.750], [3.40, 1.900], [2.95, 1.720], [3.10, 1.800], [2.88, 1.730]]
+    .forEach(([t, b], i) => verwerkRegel(`SWING;${31 + i};${nu - 900 + i * 100};1;${b};${(b / t).toFixed(3)};${t};`));
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

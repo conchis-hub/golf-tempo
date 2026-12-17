@@ -1,5 +1,5 @@
 ﻿// Bewaart de pagina (en de 3D-weergave) op de telefoon, zodat alles ook op de golfbaan zonder internet opent.
-const VERSIE = 'golf-tempo-3';
+const VERSIE = 'golf-tempo-4';
 const BESTANDEN = ['./', 'index.html', 'manifest.webmanifest', 'icoon-192.png', 'icoon-512.png',
   '3d/index.html', '3d/swing3d.js', '3d/lib/three.module.js', '3d/lib/three.core.js', '3d/lib/OrbitControls.js'];
 
