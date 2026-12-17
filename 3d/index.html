@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing in 3D</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --plane: #0b0b0b; --surface: #191919; --surface-2: #232323; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --back: #338ced; --down: #e76624; --accent: #338ced;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--plane); color: var(--ink);
+               font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 320px; height: 100vh; }
+  @media (max-width: 820px) { .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 60vh auto; height: auto; } }
+  #scene { position: relative; min-height: 360px; overflow: hidden; }
+  #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .zicht { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .zicht button, .knop { background: var(--surface-2); color: var(--ink); border: 1px solid var(--grid); border-radius: 10px;
+                          padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  .zicht button:hover, .knop:hover { border-color: var(--ink-2); }
+  .speler { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 10px; align-items: center;
+            background: rgba(25,25,25,.85); border: 1px solid var(--grid); border-radius: 12px; padding: 8px 12px; }
+  .speler input[type=range] { flex: 1; accent-color: var(--accent); }
+  .speler .tijd { font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 62px; text-align: right; font-size: 13px; }
+  .speler select { background: var(--surface-2); color: var(--ink); border: 1px solid var(--grid); border-radius: 8px; padding: 4px; font: inherit; font-size: 13px; }
+  .speel { width: 40px; height: 36px; padding: 0; font-size: 16px; }
+  aside { background: var(--surface); padding: 18px 16px; overflow-y: auto; border-left: 1px solid var(--grid); }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 20px 0 8px; }
+  label { display: block; font-size: 13px; color: var(--ink-2); margin: 10px 0 4px; }
+  aside select { width: 100%; background: var(--surface-2); color: var(--ink); border: 1px solid var(--grid);
+                 border-radius: 8px; padding: 7px; font: inherit; }
+  .snel { display: flex; gap: 6px; margin-top: 8px; }
+  .snel .knop { flex: 1; font-size: 13px; padding: 6px; }
+  .cijfers { display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+  .cijfers .k { color: var(--ink-2); font-size: 13px; }
+  .cijfers .h { font-weight: 600; font-size: 13px; }
+  .cijfers .groot { font-size: 22px; font-weight: 700; }
+  .legenda div { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin: 4px 0; }
+  .lijn { width: 26px; height: 4px; border-radius: 2px; }
+  .bol { width: 12px; height: 12px; border-radius: 50%; }
+  .eerlijk { font-size: 12.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 10px; padding: 10px 12px; margin-top: 18px; }
+  .melding { font-size: 12.5px; color: #fbb315; margin-top: 6px; }
+  .telefoon .zicht { right: 110px; }
+  .telefoon #laden { padding: 0 24px; text-align: center; }
+  #laden { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/" } }
+</script>
+</head>
+<body>
+<div class="app">
+  <div id="scene">
+    <div id="laden">Swings laden...</div>
+    <div class="zicht">
+      <button data-zicht="voren">Van voren</button>
+      <button data-zicht="achter">Langs de speellijn</button>
+      <button data-zicht="boven">Van boven</button>
+    </div>
+    <div class="speler">
+      <button class="knop speel" id="speel" aria-label="Afspelen">&#9654;</button>
+      <input type="range" id="schuif" min="0" max="1000" value="1000" aria-label="Tijd in de swing">
+      <span class="tijd" id="tijd">0,00 s</span>
+      <select id="snelheid" aria-label="Afspeelsnelheid">
+        <option value="0.1">0,1x</option>
+        <option value="0.25" selected>0,25x</option>
+        <option value="0.5">0,5x</option>
+        <option value="1">1x</option>
+      </select>
+    </div>
+  </div>
+  <aside>
+    <h1>Swing in 3D</h1>
+    <div class="k" style="color:var(--ink-2);font-size:13px">Draaien: slepen &middot; zoomen: scrollen of knijpen</div>
+
+    <h2>Swings</h2>
+    <label for="kiesA">Swing A (vol)</label>
+    <select id="kiesA"></select>
+    <label for="kiesB">Swing B ter vergelijking (doorschijnend)</label>
+    <select id="kiesB"></select>
+    <div class="snel">
+      <button class="knop" id="besteLaatste">Beste vs. laatste</button>
+      <button class="knop" id="alleenA">Alleen A</button>
+    </div>
+    <div class="melding" id="melding"></div>
+
+    <h2>Tempo</h2>
+    <div class="cijfers" id="cijfers"></div>
+
+    <h2>Legenda</h2>
+    <div class="legenda">
+      <div><span class="lijn" style="background:var(--back)"></span>backswing</div>
+      <div><span class="lijn" style="background:var(--down)"></span>downswing</div>
+      <div><span class="lijn" style="background:#b39ddb"></span>doorzwaai</div>
+      <div><span class="lijn" style="background:#6b6b6b"></span>stilstaan bij de bal (adres)</div>
+      <div><span class="bol" style="background:#ffffff"></span>omkeerpunt bovenin</div>
+      <div><span class="bol" style="background:#fbb315"></span>raakmoment (impact)</div>
+      <div><span class="lijn" style="background:#d8d8d8;height:3px"></span>club op dit moment</div>
+    </div>
+
+    <div class="eerlijk">
+      <b>Let op: dit is een benadering.</b> Eén sensor aan je pols meet hoe je onderarm draait, niet waar je handen
+      precies zijn of hoe ver je polsen buigen. De baan is berekend met een vereenvoudigd model: je linkerarm en de
+      club als één stijve hefboom vanuit je schouder (60 cm arm + 1 m club), die alleen ronddraait in het swingvlak.
+      Daardoor liggen back- en downswing in hetzelfde vlak; de downswing is 4 cm verschoven getekend zodat je beide ziet.
+      Vorm en ritme zijn bruikbaar om swings met elkaar te vergelijken; exacte posities en hoeken zijn het niet.
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/OrbitControls.js';
+import { leesCsv, analyseer, bereken3d, ARM_M } from './swing3d.js';
+
+const KLEUR_BACK = 0x338ced, KLEUR_DOWN = 0xe76624, KLEUR_RUST = 0x6b6b6b, KLEUR_DOOR = 0xb39ddb, KLEUR_TOP = 0xffffff, KLEUR_IMPACT = 0xfbb315;
+const nl2 = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nl1 = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// ---------- scene ----------
+const vak = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+vak.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0b0b);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x303030, 2.2));
+const zon = new THREE.DirectionalLight(0xffffff, 1.6);
+zon.position.set(3, 6, 4);
+scene.add(zon);
+
+const raster = new THREE.GridHelper(6, 12, 0x3a3a3a, 0x262626);
+scene.add(raster);
+const bal = new THREE.Mesh(new THREE.SphereGeometry(0.03, 24, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+bal.position.set(0, 0.03, 0);
+scene.add(bal);
+let doelPijl = null;
+
+function maatVoeren() {
+  const b = vak.clientWidth, h = vak.clientHeight;
+  renderer.setSize(b, h, false);
+  camera.aspect = b / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(maatVoeren).observe(vak);
+
+// ---------- swings laden (telefoon: eigen opslag, laptop: /lijst.json, bordje: /data.json) ----------
+const VRAAG = new URLSearchParams(location.search);
+const OP_TELEFOON = VRAAG.get('bron') === 'telefoon';
+if (OP_TELEFOON) document.body.classList.add('telefoon');   // ruimte voor de terugknop rechtsboven
+
+// Op de telefoon staan de opgehaalde swingbestanden in IndexedDB (database 'golfTempo', lijst 'bestanden')
+function telefoonBestanden() {
+  return new Promise((ok, fout) => {
+    const v = indexedDB.open('golfTempo', 1);
+    v.onupgradeneeded = () => v.result.createObjectStore('bestanden', { keyPath: 'nr' });
+    v.onerror = () => fout(v.error);
+    v.onsuccess = () => {
+      const lees = v.result.transaction('bestanden').objectStore('bestanden').getAll();
+      lees.onsuccess = () => ok(lees.result.sort((a, b) => a.nr - b.nr));
+      lees.onerror = () => fout(lees.error);
+    };
+  });
+}
+
+async function laadLijst() {
+  if (OP_TELEFOON) {
+    // de 20 nieuwste, plus de gevraagde swings (zo blijft het openen op de telefoon vlot)
+    const alle = await telefoonBestanden();
+    const gevraagd = [VRAAG.get('a'), VRAAG.get('b')];
+    return alle.filter((b, i) => i >= alle.length - 20 || gevraagd.includes(String(b.nr)))
+      .map(b => ({ naam: 'swing_' + b.nr + '.csv', nr: b.nr, tekst: b.csv }));
+  }
+  try {
+    const r = await fetch('lijst.json', { cache: 'no-store' });
+    if (r.ok) return (await r.json()).map(naam => ({ naam, url: 'swings/' + naam, nr: parseInt(naam.match(/\d+/)[0], 10) }));
+  } catch (e) { /* niet op de laptop */ }
+  const d = await (await fetch('/data.json', { cache: 'no-store' })).json();
+  return d.swings.filter(s => s.geldig).map(s => ({ naam: 'swing_' + String(s.nr).padStart(3, '0') + '.csv', url: '/swing?nr=' + s.nr, nr: s.nr }));
+}
+
+const swings = [];   // { nr, data, an, r3 }
+async function laadAlles() {
+  const lijst = await laadLijst();
+  for (const s of lijst) {
+    let data;
+    try { data = leesCsv(s.tekst ?? await (await fetch(s.url, { cache: 'no-store' })).text()); } catch (e) { continue; }
+    const an = analyseer(data);
+    if (!an.geldig) continue;
+    swings.push({ nr: s.nr, data, an, r3: bereken3d(data, an) });
+  }
+}
+
+// ---------- een swing omzetten in 3D-objecten ----------
+function buis(punten, kleur, dik, doorschijnend, verschuif) {
+  if (punten.length < 2) return null;
+  const v = verschuif || [0, 0, 0];
+  const curve = new THREE.CatmullRomCurve3(punten.map(p => new THREE.Vector3(p.hoofd[0] + v[0], p.hoofd[1] + v[1], p.hoofd[2] + v[2])));
+  const segmenten = Math.max(8, punten.length * 2);
+  const geo = new THREE.TubeGeometry(curve, segmenten, dik, 10, false);
+  const mat = new THREE.MeshStandardMaterial({ color: kleur, roughness: 0.5, transparent: doorschijnend, opacity: doorschijnend ? 0.35 : 1, depthWrite: !doorschijnend });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData = { t0: punten[0].t, t1: punten[punten.length - 1].t, indexen: geo.index.count };
+  return mesh;
+}
+
+function bolletje(pos, kleur, straal, doorschijnend) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(straal, 24, 16),
+    new THREE.MeshStandardMaterial({ color: kleur, emissive: kleur, emissiveIntensity: 0.35, transparent: doorschijnend, opacity: doorschijnend ? 0.45 : 1 }));
+  m.position.set(...pos);
+  return m;
+}
+
+function maakSwingObject(sw, doorschijnend) {
+  const groep = new THREE.Group();
+  const p = sw.r3.punten;
+  const tTop = sw.r3.top.t, tImp = sw.r3.impact.t;
+  // dunner tekenen: om de ~6 ms een punt
+  const dun = p.filter((_, i) => i % 5 === 0 || i === p.length - 1);
+  const deel = (a, b) => dun.filter(q => q.t >= a && q.t <= b);
+  const dik = doorschijnend ? 0.012 : 0.018;
+  const delen = [
+    buis(deel(-Infinity, 0.0001), KLEUR_RUST, dik * 0.6, doorschijnend),
+    buis(deel(0, tTop), KLEUR_BACK, dik, doorschijnend),
+    // back- en downswing liggen in hetzelfde vlak: downswing 4 cm verschoven tekenen zodat beide zichtbaar zijn
+    buis(deel(tTop, tImp), KLEUR_DOWN, dik, doorschijnend, sw.r3.vlak.map(x => x * 0.04)),
+    buis(deel(tImp, Infinity), KLEUR_DOOR, dik, doorschijnend),
+  ].filter(Boolean);
+  delen.forEach(d => groep.add(d));
+  const top = bolletje(sw.r3.top.hoofd, KLEUR_TOP, doorschijnend ? 0.035 : 0.045, doorschijnend);
+  const imp = bolletje(sw.r3.impact.hoofd, KLEUR_IMPACT, doorschijnend ? 0.035 : 0.045, doorschijnend);
+  top.userData.t = tTop; imp.userData.t = tImp;
+  groep.add(top, imp);
+  // club en arm op het huidige moment
+  const clubMat = new THREE.LineBasicMaterial({ color: 0xd8d8d8, transparent: doorschijnend, opacity: doorschijnend ? 0.4 : 1 });
+  const armMat = new THREE.LineBasicMaterial({ color: 0x777777, transparent: true, opacity: doorschijnend ? 0.3 : 0.8 });
+  const club = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), clubMat);
+  const arm = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), armMat);
+  const kop = bolletje([0, 0, 0], 0xd8d8d8, doorschijnend ? 0.02 : 0.028, doorschijnend);
+  groep.add(club, arm, kop);
+  groep.userData = { sw, delen, top, imp, club, arm, kop };
+  return groep;
+}
+
+function zetTijd(groep, t) {
+  const { sw, delen, top, imp, club, arm, kop } = groep.userData;
+  for (const d of delen) {
+    const { t0, t1, indexen } = d.userData;
+    const f = t1 > t0 ? Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) : (t >= t1 ? 1 : 0);
+    d.visible = f > 0;
+    d.geometry.setDrawRange(0, Math.floor(f * indexen / 60) * 60);
+  }
+  top.visible = t >= top.userData.t;
+  imp.visible = t >= imp.userData.t;
+  const p = sw.r3.punten;
+  let i = p.findIndex(q => q.t >= t);
+  if (i < 0) i = p.length - 1;
+  const h = p[i].handen, k = p[i].hoofd, s = sw.r3.schouder;
+  club.geometry.setFromPoints([new THREE.Vector3(...h), new THREE.Vector3(...k)]);
+  arm.geometry.setFromPoints([new THREE.Vector3(...s), new THREE.Vector3(...h)]);
+  kop.position.set(...k);
+}
+
+// ---------- vaste standpunten ----------
+let doel = 1;
+function zicht(naam) {
+  const midden = new THREE.Vector3(0, 0.9, -0.4);
+  const pos = { voren: [0, 1.1, 5.2], achter: [-doel * 5.2, 1.3, -0.4], boven: [0, 6.5, -0.39] }[naam];
+  camera.position.set(...pos);
+  controls.target.copy(midden);
+  controls.update();
+}
+document.querySelectorAll('[data-zicht]').forEach(b => b.addEventListener('click', () => zicht(b.dataset.zicht)));
+
+// ---------- keuze, cijfers en afspelen ----------
+const kiesA = document.getElementById('kiesA'), kiesB = document.getElementById('kiesB');
+let objA = null, objB = null;
+let tBegin = -0.2, tEind = 1, tNu = 1, speelt = false;
+
+function swingLabel(s) {
+  const t = s.data.kop.tijd && +s.data.kop.tijd > 1.7e9 ? new Date(+s.data.kop.tijd * 1000) : null;
+  const wanneer = t ? ' - ' + t.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' }) + ' ' + t.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }) : '';
+  return `Swing ${s.nr}: ${nl1.format(s.an.tempo)}:1${wanneer}`;
+}
+
+function vulKeuzes() {
+  kiesA.innerHTML = swings.map((s, i) => `<option value="${i}">${swingLabel(s)}</option>`).join('');
+  kiesB.innerHTML = '<option value="">(geen)</option>' + kiesA.innerHTML;
+}
+
+function besteIndex() {
+  let best = 0;
+  swings.forEach((s, i) => { if (Math.abs(s.an.tempo - 3) < Math.abs(swings[best].an.tempo - 3)) best = i; });
+  return best;
+}
+
+function cijferRij(label, a, b) { return `<div class="k">${label}</div><div>${a}</div><div>${b}</div>`; }
+function toonCijfers() {
+  const a = swings[+kiesA.value], b = kiesB.value !== '' ? swings[+kiesB.value] : null;
+  const f = (s, k) => s ? (k === 'tempo' ? nl1.format(s.an.tempo) + ':1' : nl2.format(s.an[k]) + ' s') : '';
+  document.getElementById('cijfers').innerHTML =
+    `<div></div><div class="h">A: swing ${a.nr}</div><div class="h">${b ? 'B: swing ' + b.nr : ''}</div>` +
+    cijferRij('Backswing', f(a, 'back'), f(b, 'back')) +
+    cijferRij('Downswing', f(a, 'down'), f(b, 'down')) +
+    `<div class="k">Verhouding</div><div class="groot">${f(a, 'tempo')}</div><div class="groot" style="opacity:.75">${f(b, 'tempo')}</div>` +
+    cijferRij('Doel', '3,0:1', '');
+  const oud = [a, b].filter(s => s && !s.r3.zwaartekracht).map(s => s.nr);
+  document.getElementById('melding').textContent = oud.length
+    ? `Swing ${oud.join(' en ')} is opgenomen zonder richting van de zwaartekracht; de stand is daar extra onzeker.` : '';
+}
+
+function toonSwings() {
+  for (const o of [objA, objB]) if (o) scene.remove(o);
+  const a = swings[+kiesA.value], b = kiesB.value !== '' ? swings[+kiesB.value] : null;
+  objA = maakSwingObject(a, false);
+  scene.add(objA);
+  objB = b ? maakSwingObject(b, true) : null;
+  if (objB) scene.add(objB);
+  doel = a.r3.doel;
+  if (doelPijl) scene.remove(doelPijl);
+  doelPijl = new THREE.ArrowHelper(new THREE.Vector3(doel, 0, 0), new THREE.Vector3(doel * 0.6, 0.005, 0), 1.2, 0x4f8f4f, 0.18, 0.1);
+  scene.add(doelPijl);
+  tBegin = Math.min(...[a, b].filter(Boolean).map(s => s.r3.punten[0].t));
+  tEind = Math.max(...[a, b].filter(Boolean).map(s => s.r3.punten[s.r3.punten.length - 1].t));
+  zetMoment(tEind);
+  toonCijfers();
+}
+
+const schuif = document.getElementById('schuif'), tijdTekst = document.getElementById('tijd'), speel = document.getElementById('speel');
+function zetMoment(t) {
+  tNu = Math.min(tEind, Math.max(tBegin, t));
+  for (const o of [objA, objB]) if (o) zetTijd(o, tNu);
+  schuif.value = Math.round((tNu - tBegin) / (tEind - tBegin) * 1000);
+  tijdTekst.textContent = nl2.format(Math.max(0, tNu)) + ' s';
+}
+schuif.addEventListener('input', () => { speelt = false; speel.innerHTML = '&#9654;'; zetMoment(tBegin + schuif.value / 1000 * (tEind - tBegin)); });
+speel.addEventListener('click', () => {
+  speelt = !speelt;
+  speel.innerHTML = speelt ? '&#10073;&#10073;' : '&#9654;';
+  if (speelt && tNu >= tEind - 1e-3) zetMoment(tBegin);
+});
+kiesA.addEventListener('change', toonSwings);
+kiesB.addEventListener('change', toonSwings);
+document.getElementById('besteLaatste').addEventListener('click', () => {
+  kiesA.value = String(besteIndex());
+  kiesB.value = String(swings.length - 1);
+  if (kiesB.value === kiesA.value) kiesB.value = '';
+  toonSwings();
+});
+document.getElementById('alleenA').addEventListener('click', () => { kiesB.value = ''; toonSwings(); });
+
+let vorige = performance.now();
+function lus(nu) {
+  const dt = (nu - vorige) / 1000;
+  vorige = nu;
+  if (speelt) {
+    zetMoment(tNu + dt * parseFloat(document.getElementById('snelheid').value));
+    if (tNu >= tEind) { speelt = false; speel.innerHTML = '&#9654;'; }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(lus);
+}
+
+// ---------- start ----------
+try {
+  await laadAlles();
+  if (!swings.length) throw new Error('geen swings');
+  document.getElementById('laden').remove();
+  vulKeuzes();
+  kiesA.value = String(besteIndex());
+  kiesB.value = '';
+  // optioneel direct een swing kiezen via het adres, bv. ?a=20&b=18
+  const vraag = VRAAG;
+  const viaNr = nr => swings.findIndex(s => String(s.nr) === nr);
+  if (viaNr(vraag.get('a')) >= 0) kiesA.value = String(viaNr(vraag.get('a')));
+  if (viaNr(vraag.get('b')) >= 0) kiesB.value = String(viaNr(vraag.get('b')));
+  maatVoeren();
+  toonSwings();
+  zicht('voren');
+  requestAnimationFrame(lus);
+} catch (e) {
+  document.getElementById('laden').textContent = OP_TELEFOON
+    ? 'Nog geen swings met 3D-gegevens op deze telefoon. Tik in de lijst op een swing om hem van het bordje op te halen.'
+    : 'Geen swings gevonden. Haal ze eerst op met haal_swings.ps1.';
+  console.error(e);
+}
+</script>
+</body>
+</html>

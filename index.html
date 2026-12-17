@@ -60,6 +60,24 @@
   td .stip { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 1px; }
   tr.nieuw td { animation: oplicht 1.6s ease-out; }
   @keyframes oplicht { from { background: rgba(47, 143, 234, .25); } to { background: transparent; } }
+  tbody tr { cursor: pointer; }
+  td.d { width: 1%; white-space: nowrap; }
+  .klein3d { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent);
+             border-radius: 7px; padding: 1px 6px; }
+  .tip { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; }
+  button.tweede { background: transparent; color: var(--accent); border: 1px solid var(--accent); min-height: 44px; margin-top: 16px; }
+
+  /* 3D-weergave over de hele pagina */
+  #drieD { position: fixed; inset: 0; z-index: 10; background: #0b0b0b; }
+  #drieD iframe { width: 100%; height: 100%; border: 0; display: block; }
+  #sluit3d { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; width: auto; min-height: 40px;
+             padding: 0 16px; z-index: 11; background: #232323; border: 1px solid #555; }
+  /* ophalen van het bordje */
+  #ophalen { position: fixed; inset: 0; z-index: 12; background: rgba(0,0,0,.6); display: grid; place-items: center; padding: 20px; }
+  #ophalen .kaart { width: 100%; max-width: 420px; }
+  #ophalen progress { width: 100%; height: 14px; accent-color: var(--accent); margin: 12px 0 6px; }
+  #ophalen .uitleg { margin: 0; }
+  [hidden] { display: none !important; }
   details { color: var(--ink-2); font-size: 13px; }
   summary { cursor: pointer; padding: 4px 0; }
   #log { white-space: pre-wrap; margin: 8px 0 0; max-height: 9em; overflow: auto; font-size: 12px; }
@@ -88,6 +106,7 @@
         <div><b id="lDown">–</b><span>downswing</span></div>
       </div>
       <div class="wanneer" id="lWanneer"></div>
+      <button class="tweede" id="laatste3d">Bekijk in 3D</button>
     </div>
   </section>
 
@@ -95,9 +114,16 @@
     <div class="kop"><p class="label">Vandaag</p><div class="gem" id="gem"></div></div>
     <div id="lijstLeeg" class="leeg">Nog geen swings vandaag.</div>
     <table id="lijst" hidden>
-      <thead><tr><th>Tijd</th><th>Back</th><th>Down</th><th>Tempo</th></tr></thead>
+      <thead><tr><th>Tijd</th><th>Back</th><th>Down</th><th>Tempo</th><th></th></tr></thead>
       <tbody></tbody>
     </table>
+    <p class="tip" id="lijstTip" hidden>Tik op een swing om hem in 3D te bekijken.</p>
+  </section>
+
+  <section class="kaart">
+    <p class="label">3D-weergave</p>
+    <p class="uitleg" id="drieDUitleg">Bekijk je swings in 3D en vergelijk ze met elkaar.</p>
+    <button class="tweede" id="open3d" style="margin-top:0">Open 3D-weergave</button>
   </section>
 
   <section class="kaart">
@@ -108,9 +134,25 @@
   </section>
 </main>
 
+<div id="ophalen" hidden role="dialog" aria-modal="true" aria-labelledby="ophalenKop">
+  <section class="kaart">
+    <p class="label" id="ophalenKop">3D-gegevens ophalen</p>
+    <p class="uitleg" id="ophalenTekst">Even geduld…</p>
+    <progress id="ophalenBalk" max="1" value="0"></progress>
+    <p class="uitleg" id="ophalenPct">&nbsp;</p>
+    <button class="tweede" id="ophalenSluit" hidden>Sluiten</button>
+  </section>
+</div>
+
+<div id="drieD" hidden>
+  <button id="sluit3d">✕ Terug</button>
+  <iframe id="drieDFrame" title="Swing in 3D"></iframe>
+</div>
+
 <script>
 const DIENST = '6a0e1000-5c1f-4c3b-9d2e-0f7a6b3c8e01';
 const SWING  = '6a0e1001-5c1f-4c3b-9d2e-0f7a6b3c8e01';
+const OPDRACHT = '6a0e1002-5c1f-4c3b-9d2e-0f7a6b3c8e01';
 const OPSLAG = 'golfTempoSwings';
 
 const $ = id => document.getElementById(id);
@@ -139,6 +181,7 @@ function toonLaatste() {
   const s = swings[swings.length - 1];
   if (!s) return;
   $('laatsteLeeg').hidden = true; $('laatsteInhoud').hidden = false;
+  $('laatste3d').hidden = !s.geldig;
   if (!s.geldig) {
     $('lVerh').textContent = '–';
     $('lStip').style.background = 'var(--ink-2)';
@@ -163,11 +206,17 @@ function toonLijst(nieuwNr) {
   $('gem').innerHTML = gem ? `gemiddeld <b>${nl1.format(gem)}:1</b> · ${vandaag.length} swings` : '';
   $('lijst').tBodies[0].innerHTML = vandaag.slice().reverse().map(s => {
     const o = oordeel(s.tempo);
-    return `<tr class="${s.nr === nieuwNr ? 'nieuw' : ''}"><td>${tijdFmt.format(new Date(s.tijdMs))}</td>` +
+    return `<tr data-nr="${s.nr}" class="${s.nr === nieuwNr ? 'nieuw' : ''}"><td>${tijdFmt.format(new Date(s.tijdMs))}</td>` +
       `<td>${nl2.format(s.back)}</td><td>${nl2.format(s.down)}</td>` +
-      `<td class="t"><span class="stip" style="background:${kleur[o.soort]}" title="${o.tekst}"></span>${nl1.format(s.tempo)}</td></tr>`;
+      `<td class="t"><span class="stip" style="background:${kleur[o.soort]}" title="${o.tekst}"></span>${nl1.format(s.tempo)}</td>` +
+      `<td class="d"><span class="klein3d">3D</span></td></tr>`;
   }).join('');
+  $('lijstTip').hidden = vandaag.length === 0;
 }
+$('lijst').tBodies[0].addEventListener('click', e => {
+  const rij = e.target.closest('tr[data-nr]');
+  if (rij) bekijk3d(+rij.dataset.nr);
+});
 
 function log(t) {
   const tijd = new Date().toLocaleTimeString('nl-NL');
@@ -180,30 +229,84 @@ function zetStatus(t, soort) {
 
 // ---------- berichten van het bordje ----------
 // Het bordje stuurt regels tekst (in stukjes); een regel eindigt met '\n'.
+// Na "BEGIN;nr;bytes" komen precies zoveel bytes van een swingbestand, daarna weer gewone regels.
+let bestand = null;   // het swingbestand dat nu binnenkomt: { nr, maat, over, delen, laatst, klaar, fout }
 function ontvangStuk(e) {
-  buffer += decoder.decode(e.target.value);
-  let i;
-  while ((i = buffer.indexOf('\n')) >= 0) {
-    const regel = buffer.slice(0, i).trim();
-    buffer = buffer.slice(i + 1);
+  let tekst = decoder.decode(e.target.value);
+  while (tekst.length) {
+    if (bestand && bestand.over > 0) {
+      const n = Math.min(bestand.over, tekst.length);
+      bestand.delen.push(tekst.slice(0, n));
+      bestand.over -= n;
+      bestand.laatst = Date.now();
+      tekst = tekst.slice(n);
+      toonVoortgang();
+      continue;
+    }
+    const i = tekst.indexOf('\n');
+    if (i < 0) { buffer += tekst; return; }
+    const regel = (buffer + tekst.slice(0, i)).trim();
+    buffer = '';
+    tekst = tekst.slice(i + 1);
     if (regel) verwerkRegel(regel);
   }
 }
 
+// Swing toevoegen aan de lijst op de telefoon (dubbele overslaan)
+function voegToe(s) {
+  const zelfde = x => x.nr === s.nr && (!s.unix || !x.unix || Math.abs(x.tijdMs - s.tijdMs) < 120000);
+  if (swings.some(zelfde)) return false;
+  swings.push(s);
+  return true;
+}
+function naLijstBijwerken() {
+  swings.sort((a, b) => a.tijdMs - b.tijdMs || a.nr - b.nr);
+  if (swings.length > 2000) swings = swings.slice(-2000);
+  bewaarSwings(swings);
+}
+
+let lijstWacht = null, lijstNieuw = 0;
 function verwerkRegel(regel) {
-  log('Ontvangen: ' + regel);
+  // restjes van een afgebroken poging kunnen vóór een stuurregel plakken: die restjes negeren
+  const k = regel.search(/(BEGIN|KLAAR|GEEN);\d/);
+  if (k > 0) regel = regel.slice(k);
   const v = regel.split(';');
+  if (v[0] === 'INFO') {          // opgeslagen swing van het bordje (antwoord op LIJST)
+    const [, nr, tijd, geldig, back, down, tempo] = v;
+    if (+tijd) lijstNieuw += voegToe({ nr: +nr, unix: +tijd, tijdMs: +tijd * 1000, geldig: geldig === '1',
+                                        back: +back, down: +down, tempo: +tempo, reden: '' }) ? 1 : 0;
+    return;
+  }
+  if (v[0] === 'EINDE') {
+    naLijstBijwerken();
+    log(`Lijst van het bordje binnen (${lijstNieuw} nieuw)`);
+    if (lijstNieuw) { toonLaatste(); toonLijst(); }
+    if (lijstWacht) { lijstWacht(); lijstWacht = null; }
+    return;
+  }
+  if (v[0] === 'BEGIN' && bestand && +v[1] === bestand.nr) {
+    bestand.maat = bestand.over = +v[2];
+    bestand.laatst = Date.now();
+    if (bestand.maat === 0) bestand.fout?.('leeg bestand');
+    return;
+  }
+  if (v[0] === 'KLAAR' && bestand && +v[1] === bestand.nr) {
+    const csv = bestand.delen.join('');
+    if (csv.length === bestand.maat) bestand.klaar?.(csv); else bestand.fout?.('onvolledig');
+    return;
+  }
+  if (v[0] === 'GEEN' && bestand && +v[1] === bestand.nr) {
+    bestand.fout?.('weg');
+    return;
+  }
+  log('Ontvangen: ' + regel);
   if (v[0] === 'SWING') {
     const [, nr, tijd, geldig, back, down, tempo, reden] = v;
     const s = {
-      nr: +nr, tijdMs: +tijd ? +tijd * 1000 : Date.now(), geldig: geldig === '1',
+      nr: +nr, unix: +tijd, tijdMs: +tijd ? +tijd * 1000 : Date.now(), geldig: geldig === '1',
       back: +back, down: +down, tempo: +tempo, reden: reden || '',
     };
-    if (!swings.some(x => x.nr === s.nr && Math.abs(x.tijdMs - s.tijdMs) < 120000)) {
-      swings.push(s);
-      if (swings.length > 2000) swings = swings.slice(-2000);
-      bewaarSwings(swings);
-    }
+    if (voegToe(s)) naLijstBijwerken();
     toonLaatste();
     toonLijst(s.nr);
     if (navigator.vibrate) navigator.vibrate(60);
@@ -222,13 +325,179 @@ async function koppel() {
   const server = await apparaat.gatt.connect();
   const dienst = await server.getPrimaryService(DIENST);
   const kanaal = await dienst.getCharacteristic(SWING);
+  opdrachtKanaal = await dienst.getCharacteristic(OPDRACHT);
   buffer = '';
   kanaal.addEventListener('characteristicvaluechanged', ontvangStuk);
   await kanaal.startNotifications();
   zetStatus('Verbonden', 'aan');
   $('verbindKaart').hidden = true;
   log('Verbonden met Golf Tempo');
+  // de swings die op het bordje bewaard zijn ook in de lijst zetten
+  haalLijst().catch(e => log('Lijst ophalen mislukt: ' + e.message));
 }
+
+// ---------- opdrachten naar het bordje ----------
+let opdrachtKanaal = null;
+const verbonden = () => !!(apparaat && apparaat.gatt.connected && opdrachtKanaal);
+async function stuurOpdracht(t) {
+  const data = new TextEncoder().encode(t);
+  if (opdrachtKanaal.writeValueWithResponse) await opdrachtKanaal.writeValueWithResponse(data);
+  else await opdrachtKanaal.writeValue(data);
+}
+const wacht = ms => new Promise(r => setTimeout(r, ms));
+
+let lijstBezig = null;
+function haalLijst() {
+  lijstNieuw = 0;
+  lijstBezig = new Promise(async klaar => {
+    lijstWacht = klaar;
+    setTimeout(klaar, 20000);               // nooit eeuwig blijven wachten
+    try { await stuurOpdracht('LIJST'); } catch (e) { klaar(); }
+  }).then(() => { lijstBezig = null; });
+  return lijstBezig;
+}
+
+// Eén swingbestand (de ruwe meetgegevens) van het bordje halen; bij een fout nog twee keer proberen.
+async function haalBestand(nr) {
+  if (lijstBezig) await lijstBezig;         // niet door de lijst heen praten
+  let laatsteFout = '';
+  for (let poging = 1; poging <= 3; poging++) {
+    try {
+      return await new Promise((klaar, fout) => {
+        bestand = { nr, maat: -1, over: 0, delen: [], laatst: Date.now(), klaar, fout: r => fout(new Error(r)) };
+        const wachter = setInterval(() => {
+          if (!verbonden()) bestand.fout('verbinding weg');
+          else if (Date.now() - bestand.laatst > 6000) bestand.fout('het bordje antwoordt niet');
+        }, 500);
+        bestand.opruimen = () => clearInterval(wachter);
+        stuurOpdracht('BESTAND;' + nr).catch(e => bestand.fout(e.message));
+      }).finally(() => { bestand.opruimen(); bestand = null; buffer = ''; });
+    } catch (e) {
+      laatsteFout = e.message;
+      log(`Swing ${nr} ophalen mislukt (${laatsteFout}), poging ${poging}`);
+      if (laatsteFout === 'weg' || !verbonden()) break;
+      await wacht(800);
+    }
+  }
+  throw new Error(laatsteFout);
+}
+
+// ---------- 3D-gegevens bewaren op de telefoon (IndexedDB, zelfde opslag die de 3D-pagina leest) ----------
+function db() {
+  return new Promise((ok, fout) => {
+    const v = indexedDB.open('golfTempo', 1);
+    v.onupgradeneeded = () => v.result.createObjectStore('bestanden', { keyPath: 'nr' });
+    v.onsuccess = () => ok(v.result);
+    v.onerror = () => fout(v.error);
+  });
+}
+async function dbDoe(modus, actie) {
+  const d = await db();
+  return new Promise((ok, fout) => {
+    const r = actie(d.transaction('bestanden', modus).objectStore('bestanden'));
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => fout(r.error);
+  });
+}
+const leesBestand = nr => dbDoe('readonly', s => s.get(nr));
+const bewaarBestand = b => dbDoe('readwrite', s => s.put(b));
+const telBestanden = () => dbDoe('readonly', s => s.count());
+const tijdUitCsv = csv => +((csv.match(/^# tijd=(\d+)/m) || [])[1] || 0);
+
+async function toon3dUitleg() {
+  try {
+    const n = await telBestanden();
+    $('drieDUitleg').textContent = n
+      ? `${n} swing${n === 1 ? '' : 's'} met 3D-gegevens op deze telefoon. Tik in de lijst op een swing om er een bij te halen.`
+      : 'Tik in de lijst op een swing: de telefoon haalt dan de meetgegevens van het bordje en laat de swing in 3D zien.';
+  } catch (e) { /* geen opslag beschikbaar */ }
+}
+
+// ---------- voortgang van het ophalen ----------
+function toonOphalen(nr) {
+  $('ophalenKop').textContent = `Swing ${nr} ophalen`;
+  $('ophalenTekst').textContent = 'De meetgegevens komen via Bluetooth van het bordje. Houd het bordje in de buurt.';
+  $('ophalenBalk').hidden = false; $('ophalenBalk').removeAttribute('value');
+  $('ophalenPct').innerHTML = '&nbsp;';
+  $('ophalenSluit').hidden = true;
+  $('ophalen').hidden = false;
+}
+function toonVoortgang() {
+  if (!bestand || bestand.maat <= 0) return;
+  const f = 1 - bestand.over / bestand.maat;
+  $('ophalenBalk').value = f;
+  $('ophalenPct').textContent = Math.round(f * 100) + '%';
+}
+function toonOphaalFout(tekst) {
+  $('ophalenTekst').textContent = tekst;
+  $('ophalenBalk').hidden = true;
+  $('ophalenPct').innerHTML = '&nbsp;';
+  $('ophalenSluit').hidden = false;
+  $('ophalen').hidden = false;
+}
+$('ophalenSluit').addEventListener('click', () => { $('ophalen').hidden = true; });
+
+// ---------- 3D-weergave openen ----------
+let bezigMet3d = false;
+async function bekijk3d(nr) {
+  if (bezigMet3d) return;
+  bezigMet3d = true;
+  try {
+    const s = swings.filter(x => x.nr === nr).pop();
+    let opgeslagen = null;
+    try { opgeslagen = await leesBestand(nr); } catch (e) { /* geen opslag */ }
+    // al eerder opgehaald (en het is dezelfde swing: zelfde tijdstip)? Dan meteen tonen.
+    const klopt = opgeslagen && (!s || !s.unix || !tijdUitCsv(opgeslagen.csv) || tijdUitCsv(opgeslagen.csv) === s.unix);
+    if (!klopt) {
+      toonOphalen(nr);
+      if (!verbonden()) {
+        toonOphaalFout('Verbind eerst met het bordje (knop bovenaan): de 3D-gegevens van deze swing staan nog alleen op het bordje.');
+        return;
+      }
+      let csv;
+      try { csv = await haalBestand(nr); }
+      catch (e) {
+        toonOphaalFout(e.message === 'weg'
+          ? 'De 3D-gegevens van deze swing staan niet meer op het bordje. Als het geheugen bijna vol is, ruimt het bordje die van de oudste swings op (de tempo-cijfers blijven wel bewaard).'
+          : 'Ophalen lukte niet (' + e.message + '). Houd het bordje dichtbij en probeer het nog eens.');
+        return;
+      }
+      try { await bewaarBestand({ nr, tijd: tijdUitCsv(csv), csv }); }
+      catch (e) { toonOphaalFout('Bewaren op de telefoon lukte niet: ' + e.message); return; }
+      log(`Swing ${nr}: 3D-gegevens opgehaald (${Math.round(csv.length / 1024)} kB)`);
+      $('ophalen').hidden = true;
+      toon3dUitleg();
+    }
+    open3d(nr);
+  } finally {
+    bezigMet3d = false;
+  }
+}
+
+function open3d(nr) {
+  $('drieDFrame').src = '3d/index.html?bron=telefoon' + (nr ? '&a=' + nr : '') + '&t=' + Date.now();
+  $('drieD').hidden = false;
+  document.body.style.overflow = 'hidden';
+  history.pushState({ drieD: true }, '');     // zodat de terugknop van de telefoon de 3D-weergave sluit
+}
+function sluit3d() {
+  if ($('drieD').hidden) return;
+  $('drieD').hidden = true;
+  $('drieDFrame').src = 'about:blank';         // geheugen vrijgeven
+  document.body.style.overflow = '';
+}
+$('sluit3d').addEventListener('click', () => history.state?.drieD ? history.back() : sluit3d());
+window.addEventListener('popstate', sluit3d);
+
+$('laatste3d').addEventListener('click', () => { const s = swings[swings.length - 1]; if (s) bekijk3d(s.nr); });
+$('open3d').addEventListener('click', async () => {
+  let n = 0;
+  try { n = await telBestanden(); } catch (e) { /* */ }
+  if (n) { open3d(); return; }
+  const s = swings.filter(x => x.geldig).pop();   // nog niets bewaard: de laatste geldige swing ophalen
+  if (s) bekijk3d(s.nr);
+  else toonOphaalFout('Er zijn nog geen swings. Maak eerst een swing met het bordje.');
+});
 
 // Verbinding kwijt (bv. te ver weg gelopen): rustig opnieuw proberen zolang de pagina open is.
 async function opnieuw() {
@@ -259,6 +528,7 @@ $('verbind').addEventListener('click', async () => {
 
 toonLaatste();
 toonLijst();
+toon3dUitleg();
 // Alleen om de pagina te bekijken zonder bordje: adres eindigen met #voorbeeld (slaat niets op)
 if (location.hash === '#voorbeeld') {
   bewaarSwings = () => {};

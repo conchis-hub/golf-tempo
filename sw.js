@@ -1,6 +1,7 @@
-﻿// Bewaart de pagina op de telefoon, zodat hij ook op de golfbaan zonder internet opent.
-const VERSIE = 'golf-tempo-2';
-const BESTANDEN = ['./', 'index.html', 'manifest.webmanifest', 'icoon-192.png', 'icoon-512.png'];
+﻿// Bewaart de pagina (en de 3D-weergave) op de telefoon, zodat alles ook op de golfbaan zonder internet opent.
+const VERSIE = 'golf-tempo-3';
+const BESTANDEN = ['./', 'index.html', 'manifest.webmanifest', 'icoon-192.png', 'icoon-512.png',
+  '3d/index.html', '3d/swing3d.js', '3d/lib/three.module.js', '3d/lib/three.core.js', '3d/lib/OrbitControls.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSIE).then(c => c.addAll(BESTANDEN)));
@@ -13,11 +14,14 @@ self.addEventListener('activate', e => {
 });
 
 // Eerst internet proberen (nieuwste versie), anders de bewaarde versie gebruiken.
+// Het deel na '?' (zoals ?bron=telefoon&a=35) telt niet mee: het blijft dezelfde pagina.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin)) return;
+  const sleutel = new URL(e.request.url);
+  sleutel.search = '';
   e.respondWith(
     fetch(e.request)
-      .then(r => { const kopie = r.clone(); caches.open(VERSIE).then(c => c.put(e.request, kopie)); return r; })
-      .catch(() => caches.match(e.request))
+      .then(r => { if (r.ok) { const kopie = r.clone(); caches.open(VERSIE).then(c => c.put(sleutel.href, kopie)); } return r; })
+      .catch(() => caches.match(sleutel.href))
   );
 });
